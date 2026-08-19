@@ -8,7 +8,7 @@ import { z } from "zod";
 import { getAgentAI } from "../../ai";
 import { renderMarkdownTerminal } from "../../tui/terminal-md";
 import { runApprovalFollowUp } from "../agent/approval";
-
+//@ts-ignore
 function createAskTools(executor: ToolExecutor) {
   return {
     read_file: tool({
@@ -17,6 +17,7 @@ function createAskTools(executor: ToolExecutor) {
       parameters: z.object({
         path: z.string().describe("relative file path"),
       }),
+      //@ts-ignore
       execute: async ({ path: p }) => executor.readFile(p),
     }),
     analyze_codebase: tool({
@@ -25,7 +26,20 @@ function createAskTools(executor: ToolExecutor) {
       parameters: z.object({
         path: z.string().default(".").describe(""),
       }),
+      //@ts-ignore
       execute: async ({ path: p }: any) => executor.analyzeCodebase(p),
+    }),
+    scrape_url: tool({
+      description:
+        "Scrape a web page and return its content as markdown. Use this to read documentation, articles, or any public web page.",
+      parameters: z.object({
+        url: z
+          .string()
+          .url()
+          .describe("The full URL to scrape (must start with http:// or https://)"),
+      }),
+      //@ts-ignore
+      execute: async ({ url }) => executor.scrapeUrl(url),
     }),
   };
 }
@@ -56,6 +70,7 @@ export async function runAskMode() {
   try {
     const result = await generateText({
       model: getAgentAI(),
+      //@ts-ignore
       maxSteps: 40, // replaces stepCountIs(40)
       system: [
         `Workspace root: ${config.CodeBasePath}`,

@@ -9,6 +9,7 @@ import { Glob } from "bun";
 import { error } from "node:console";
 import type { X509Certificate } from "node:crypto";
 import { log } from "@clack/prompts";
+import { scrapeUrl as firecrawlScrape } from "./firecrawl";
 const TEXT_EXT = new Set([
   ".ts",
   ".tsx",
@@ -378,6 +379,34 @@ export class ToolExecutor {
     }
 
     return { errors };
+  }
+
+  // ─── SCRAPE URL (FIRECRAWL) ────────────────────────────────────────────────
+  // Scrapes a web page and returns its content as markdown.
+  // Uses Firecrawl to handle JS-rendered pages, extracts main content only.
+  async scrapeUrl(url: string): Promise<string> {
+    const result = await firecrawlScrape(url);
+
+    const header = result.metadata?.title
+      ? `# ${result.metadata.title}\n\n`
+      : "";
+    const content = header + result.markdown;
+
+    // Cap output to avoid blowing up the AI context
+    const MAX_CHARS = 30_000;
+    const truncated =
+      content.length > MAX_CHARS
+        ? content.slice(0, MAX_CHARS) + "\n\n... (truncated)"
+        : content;
+
+    this.tracker.log({
+      type: "code_analysis",
+      path: url,
+      details: { after: truncated, toolName: "scrape_url" },
+      status: "executed",
+    });
+
+    return truncated;
   }
 
   // Clears all staged changes (overlay + deleted set).

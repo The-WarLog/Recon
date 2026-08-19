@@ -72,5 +72,17 @@ export function createAgentTools(executor: ToolExecutor) {
       execute: async ({ root, pattern, content_contains }) =>
         executor.searchFiles(root, pattern, content_contains),
     }),
+
+    scrape_url: tool({
+      description:
+        "Scrape a web page and return its content as markdown. Use this to read documentation, articles, or any public web page. Returns the main content with navigation/footer noise stripped out.",
+      inputSchema: z.object({
+        url: z
+          .string()
+          .url()
+          .describe("The full URL to scrape (must start with http:// or https://)"),
+      }),
+      execute: async ({ url }) => executor.scrapeUrl(url),
+    }),
   };
 }

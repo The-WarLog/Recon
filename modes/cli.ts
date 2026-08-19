@@ -1,5 +1,5 @@
 import chalk from "chalk";
-import { select, isCancel } from "@clack/prompts";
+import { select, isCancel, cancel } from "@clack/prompts";
 import { runAgentMode } from "./agent/orchestrator";
 import { runAskMode } from "./ask/orchestrator-ask";
 
@@ -14,8 +14,12 @@ export async function runCliMode() {
         { value: "back", label: "← Back to main menu" },
       ],
     });
-    if (isCancel(mode) || mode === "back") {
-      await runCliMode();
+    if (isCancel(mode)) {
+      cancel("Operation cancelled by user");
+      process.exit(0);
+    }
+    if (mode === "back") {
+      return runCliMode();
     }
     if (mode === "agent") {
       await runAgentMode();

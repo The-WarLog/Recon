@@ -22,6 +22,7 @@
     "diff": "^9.0.0",
     "figlet": "^1.11.0",
     "marked": "^18.0.3",
-    "marked-terminal": "^7.3.0"
+    "marked-terminal": "^7.3.0",
+    "openclaw": "."
   }
 }
