@@ -173,32 +173,34 @@ The agent can be configured with:
 
 ## 📈 Adversarial Market-Making Agent
 
-Recon also exposes an **adverse-selection-aware market quote analyzer** as an agent tool. This is a lightweight market-making strategy capability: the agent can evaluate a market snapshot and receive a suggested bid/ask quote with inventory and toxic-flow adjustments.
+Recon exposes an **adverse-selection-aware market quote analyzer** as a built-in Agent Mode tool. It evaluates a supplied market snapshot and recommends a bid/ask quote while accounting for volatility, directional price movement, one-sided order flow, and inventory exposure.
 
 ### How it works
 
 The `analyze_market_quote` tool accepts:
 - **Mid-price** and **current spread** to establish the reference market.
-- **Short-term price movement** to estimate directional pressure.
-- **Volatility** to widen quotes when the market is unstable.
-- **Inventory** and **inventory limit** to skew quotes away from accumulating more exposure.
-- Optional **risk sensitivity** to control how aggressively quotes react.
+- **Short-term price movement** and **volatility** to estimate directional pressure and widen quotes in unstable conditions.
+- **Order-flow imbalance** from `-1` (strong sell pressure) to `+1` (strong buy pressure). Strong one-sided flow increases the quote buffer and contributes to the toxicity score.
+- **Inventory** and **inventory limit** to skew the reservation price away from accumulating further exposure.
+- Optional **risk sensitivity** from `0` to `1` to control the strength of the adjustments (defaults to `0.5`). Order-flow imbalance defaults to `0`.
 
-It returns a proposed bid and ask, quote width, reservation-price adjustment, and a risk label with an explanation. Positive short-term price pressure shifts the reservation price upward; negative pressure shifts it downward. High volatility and directional pressure widen the quote, while inventory imbalance skews the quote to encourage rebalancing.
+The result includes the suggested bid and ask, total quote width, reservation price, a low/moderate/high risk label, a toxicity score, and a breakdown of the adjustments. This is a deterministic heuristic: the tool does not estimate toxicity from raw trades or an order book; it uses the supplied order-flow imbalance and market snapshot.
 
 ### Example agent request
 
 Ask Agent Mode:
 
 ```text
-Analyze a market snapshot for a mid-price of 100, spread of 0.20,
-short-term price change of 0.15%, volatility of 0.30%,
-and inventory of 40 against a limit of 100.
+Analyze a market snapshot with:
+mid-price 100, current spread 0.20,
+short-term move +0.15%, volatility 0.30%,
+order-flow imbalance +0.65,
+inventory 40, inventory limit 100.
 ```
 
 The agent can call `analyze_market_quote` and explain the resulting quote and risk assessment.
 
-> **Scope:** This is a deterministic strategy-analysis function, not a live trading integration. It does not connect to an exchange, submit/cancel orders, consume a live order book, or guarantee profitability. Its output is an illustrative quote recommendation based on the supplied snapshot.
+> **Scope:** This is a strategy-analysis function, not a live trading integration. It does not connect to an exchange, consume live market data, submit/cancel orders, or guarantee profitability. Its quote is illustrative and depends entirely on the inputs supplied to the agent.
 
 ## 🤝 Contributing
 
