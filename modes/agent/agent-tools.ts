@@ -100,10 +100,19 @@ function analyzeMarketQuote({
     0.5 * normalizedMoveRisk + 0.5 * Math.abs(orderFlowImbalance),
   );
 
+  const inventoryRisk = Math.abs(inventoryRatio);
   let riskLevel: "low" | "moderate" | "high" = "low";
-  if (toxicityScore >= 0.75 || volatilityPct >= 1) {
+  if (
+    toxicityScore >= 0.75 ||
+    volatilityPct >= 1 ||
+    inventoryRisk >= 0.95
+  ) {
     riskLevel = "high";
-  } else if (toxicityScore >= 0.4 || volatilityPct >= 0.5) {
+  } else if (
+    toxicityScore >= 0.4 ||
+    volatilityPct >= 0.5 ||
+    inventoryRisk >= 0.8
+  ) {
     riskLevel = "moderate";
   }
 
