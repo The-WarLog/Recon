@@ -18,6 +18,13 @@ const marketQuoteInput = z.object({
     .finite()
     .nonnegative()
     .describe("Recent volatility in percent, e.g. 0.30 means 0.30%"),
+  orderFlowImbalance: z
+    .number()
+    .finite()
+    .min(-1)
+    .max(1)
+    .default(0)
+    .describe("Signed order-flow imbalance from -1 (strong sell pressure) to +1 (strong buy pressure)"),
   inventory: z
     .number()
     .finite()
@@ -43,15 +50,15 @@ function roundPrice(value: number): number {
 }
 
 /**
- * Builds a simple reservation-price quote with volatility, directional-flow,
- * and inventory adjustments. This is a deterministic analysis helper, not
- * an exchange execution strategy.
+ * Builds a reservation-price quote with volatility, order-flow toxicity,
+ * momentum, and inventory adjustments. This is analysis only, not execution.
  */
 function analyzeMarketQuote({
   midPrice,
   currentSpread,
   shortTermMovePct,
   volatilityPct,
+  orderFlowImbalance,
   inventory,
   inventoryLimit,
   riskSensitivity,
@@ -61,36 +68,51 @@ function analyzeMarketQuote({
     Math.min(1, inventory / inventoryLimit),
   );
 
-  // Convert percentage inputs into price-unit buffers.
+  // Convert percentage inputs and normalized order flow into price-unit buffers.
   const volatilityBuffer =
     midPrice * (volatilityPct / 100) * riskSensitivity;
   const flowBuffer =
+    midPrice * Math.abs(orderFlowImbalance) * 0.001 * riskSensitivity;
+  const momentumBuffer =
     midPrice * (Math.abs(shortTermMovePct) / 100) * riskSensitivity * 0.5;
-  const halfSpread = currentSpread / 2 + volatilityBuffer + flowBuffer;
+  const halfSpread =
+    currentSpread / 2 + volatilityBuffer + flowBuffer + momentumBuffer;
 
-  // Momentum moves the reservation price with the short-term pressure.
-  // Long inventory moves it down; short inventory moves it up.
-  const directionalAdjustment =
+  // Informed directional pressure shifts the reservation price with the flow.
+  // Long inventory shifts it down; short inventory shifts it up to encourage rebalancing.
+  const momentumAdjustment =
     midPrice * (shortTermMovePct / 100) * riskSensitivity * 0.5;
+  const orderFlowAdjustment =
+    midPrice * orderFlowImbalance * 0.001 * riskSensitivity;
   const inventoryAdjustment =
     halfSpread * inventoryRatio * riskSensitivity;
   const reservationPrice =
-    midPrice + directionalAdjustment - inventoryAdjustment;
+    midPrice + momentumAdjustment + orderFlowAdjustment - inventoryAdjustment;
 
   const bidPrice = Math.max(0, reservationPrice - halfSpread);
   const askPrice = reservationPrice + halfSpread;
 
   const moveToVolatilityRatio =
     Math.abs(shortTermMovePct) / Math.max(volatilityPct, 0.01);
+  const normalizedMoveRisk = Math.min(1, moveToVolatilityRatio / 2);
+  const toxicityScore = Math.min(
+    1,
+    0.5 * normalizedMoveRisk + 0.5 * Math.abs(orderFlowImbalance),
+  );
 
   let riskLevel: "low" | "moderate" | "high" = "low";
-  if (moveToVolatilityRatio >= 1.5 || volatilityPct >= 1) {
+  if (toxicityScore >= 0.75 || volatilityPct >= 1) {
     riskLevel = "high";
-  } else if (moveToVolatilityRatio >= 0.75 || volatilityPct >= 0.5) {
+  } else if (toxicityScore >= 0.4 || volatilityPct >= 0.5) {
     riskLevel = "moderate";
   }
 
   const riskReasons: string[] = [];
+  if (Math.abs(orderFlowImbalance) >= 0.7) {
+    riskReasons.push("order flow is strongly one-sided and may be toxic");
+  } else if (Math.abs(orderFlowImbalance) >= 0.4) {
+    riskReasons.push("order flow is meaningfully imbalanced");
+  }
   if (moveToVolatilityRatio >= 1.5) {
     riskReasons.push("directional price movement is large relative to volatility");
   } else if (moveToVolatilityRatio >= 0.75) {
@@ -111,15 +133,18 @@ function analyzeMarketQuote({
     quoteWidth: roundPrice(askPrice - bidPrice),
     reservationPrice: roundPrice(reservationPrice),
     riskLevel,
+    toxicityScore: Number(toxicityScore.toFixed(4)),
     riskReasons:
       riskReasons.length > 0
         ? riskReasons
-        : ["no elevated directional-flow, volatility, or inventory signal detected"],
+        : ["no elevated order-flow, directional, volatility, or inventory signal detected"],
     inventoryRatio: Number(inventoryRatio.toFixed(4)),
     adjustments: {
       volatilityBuffer: roundPrice(volatilityBuffer),
-      flowBuffer: roundPrice(flowBuffer),
-      directionalAdjustment: roundPrice(directionalAdjustment),
+      orderFlowBuffer: roundPrice(flowBuffer),
+      momentumBuffer: roundPrice(momentumBuffer),
+      momentumAdjustment: roundPrice(momentumAdjustment),
+      orderFlowAdjustment: roundPrice(orderFlowAdjustment),
       inventoryAdjustment: roundPrice(inventoryAdjustment),
     },
     note: "Illustrative quote based only on the supplied snapshot; not a live order or profitability guarantee.",
@@ -211,7 +236,7 @@ export function createAgentTools(executor: ToolExecutor) {
 
     analyze_market_quote: tool({
       description:
-        "Analyze a supplied market snapshot and return adverse-selection-aware bid/ask quotes. Adjusts quote width for volatility and directional price pressure, shifts the reservation price for momentum and inventory, and labels the risk. This is analysis only; it does not place orders or connect to an exchange.",
+        "Analyze a supplied market snapshot and return adverse-selection-aware bid/ask quotes. Widens quotes for volatility and one-sided order flow, shifts the reservation price for momentum and order-flow pressure, skews for inventory, and reports a toxicity score. Analysis only: it does not place orders or connect to an exchange.",
       inputSchema: marketQuoteInput,
       execute: async (input) => analyzeMarketQuote(input),
     }),
